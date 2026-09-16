@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MSFS Hangar</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-icon">✈</span>
+        <span>MSFS Hangar</span>
+      </div>
+      <nav class="tabs">
+        <button class="tab-btn active" data-tab="hangar">Hangar</button>
+        <button class="tab-btn" data-tab="planner">Flight Planner</button>
+      </nav>
+      <div class="topbar-actions">
+        <button id="addAircraftBtn" class="btn btn-primary">+ Add Aircraft</button>
+        <button id="exportBtn" class="btn btn-ghost" title="Export your data as JSON">Export</button>
+        <label class="btn btn-ghost file-btn" title="Import a previously exported JSON file">
+          Import
+          <input type="file" id="importInput" accept="application/json" hidden />
+        </label>
+      </div>
+    </header>
+
+    <section id="statsBar" class="stats-bar"></section>
+
+    <!-- HANGAR TAB -->
+    <main id="hangarTab" class="tab-panel">
+      <aside class="sidebar">
+        <div class="field">
+          <label>Search</label>
+          <input type="text" id="searchInput" placeholder="Name or manufacturer…" />
+        </div>
+
+        <div class="field">
+          <label>Category</label>
+          <div id="categoryFilters" class="chip-list"></div>
+        </div>
+
+        <div class="field">
+          <label>Source</label>
+          <div id="sourceFilters" class="chip-list"></div>
+        </div>
+
+        <div class="field toggles">
+          <label class="switch-row">
+            <input type="checkbox" id="ownedOnly" />
+            <span>Owned only</span>
+          </label>
+          <label class="switch-row">
+            <input type="checkbox" id="favOnly" />
+            <span>Favorites only</span>
+          </label>
+        </div>
+
+        <div class="field">
+          <label>Sort by</label>
+          <select id="sortSelect">
+            <option value="name">Name (A–Z)</option>
+            <option value="manufacturer">Manufacturer</option>
+            <option value="category">Category</option>
+            <option value="owned">Owned first</option>
+          </select>
+        </div>
+
+        <button id="resetFiltersBtn" class="btn btn-ghost full-width">Reset filters</button>
+      </aside>
+
+      <div class="grid-wrap">
+        <div id="aircraftGrid" class="grid"></div>
+        <p id="emptyState" class="empty-state" hidden>No aircraft match your filters.</p>
+      </div>
+    </main>
+
+    <!-- FLIGHT PLANNER TAB -->
+    <main id="plannerTab" class="tab-panel" hidden>
+      <div class="planner-form card">
+        <h2>Recommend an aircraft for these conditions</h2>
+        <p class="muted">Enter what the flight needs; matches are ranked, with reasons, across your whole roster. Fill in range/seats/runway/IFR on an aircraft (Edit panel) for better matches — aircraft missing that data aren't excluded, just noted.</p>
+        <div class="planner-row">
+          <div class="field">
+            <label>Trip distance (nm)</label>
+            <input type="number" id="plannerRange" min="0" placeholder="e.g. 500" />
+          </div>
+          <div class="field">
+            <label>Passengers / cargo (seats)</label>
+            <input type="number" id="plannerSeats" min="1" placeholder="e.g. 4" />
+          </div>
+          <div class="field">
+            <label>Runway available (ft)</label>
+            <input type="number" id="plannerRunway" min="0" placeholder="e.g. 2000" />
+          </div>
+        </div>
+        <div class="planner-row">
+          <div class="field">
+            <label>Category</label>
+            <div id="plannerCategoryFilters" class="chip-list"></div>
+          </div>
+          <div class="field toggles">
+            <label class="switch-row">
+              <input type="checkbox" id="plannerIfr" />
+              <span>Needs IFR / low-visibility capability</span>
+            </label>
+            <label class="switch-row">
+              <input type="checkbox" id="plannerWater" />
+              <span>Water / float operations</span>
+            </label>
+            <label class="switch-row">
+              <input type="checkbox" id="plannerUnimproved" />
+              <span>Unimproved / grass / bush strip</span>
+            </label>
+            <label class="switch-row">
+              <input type="checkbox" id="plannerOwnedOnly" />
+              <span>Only aircraft I own</span>
+            </label>
+          </div>
+        </div>
+        <button id="plannerResetBtn" class="btn btn-ghost">Reset conditions</button>
+      </div>
+      <div id="plannerResults" class="grid"></div>
+      <p id="plannerEmpty" class="empty-state" hidden>Nothing satisfies all of those conditions. Try loosening a filter (range/runway/IFR/water are hard requirements).</p>
+    </main>
+  </div>
+
+  <!-- DETAIL / EDIT MODAL -->
+  <div id="modalOverlay" class="modal-overlay" hidden>
+    <div class="modal">
+      <div class="modal-header">
+        <h2 id="modalTitle">Aircraft</h2>
+        <button id="modalCloseBtn" class="icon-btn" aria-label="Close">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-grid">
+          <div class="field">
+            <label>Name</label>
+            <input type="text" id="f_name" />
+          </div>
+          <div class="field">
+            <label>Manufacturer</label>
+            <input type="text" id="f_manufacturer" />
+          </div>
+          <div class="field">
+            <label>Category</label>
+            <select id="f_category"></select>
+          </div>
+          <div class="field">
+            <label>Engine type</label>
+            <input type="text" id="f_engineType" placeholder="e.g. Piston, Jet, Turboprop" />
+          </div>
+          <div class="field">
+            <label>Source</label>
+            <select id="f_source"></select>
+          </div>
+          <div class="field">
+            <label>Seats</label>
+            <input type="number" id="f_seats" min="1" />
+          </div>
+          <div class="field">
+            <label>Cruise speed (kt)</label>
+            <input type="number" id="f_cruiseKt" min="0" />
+          </div>
+          <div class="field">
+            <label>Range (nm)</label>
+            <input type="number" id="f_rangeNm" min="0" />
+          </div>
+          <div class="field">
+            <label>Min. runway needed (ft)</label>
+            <input type="number" id="f_minRunwayFt" min="0" placeholder="0 for helicopters/eVTOL" />
+          </div>
+        </div>
+
+        <div class="field toggles">
+          <label class="switch-row">
+            <input type="checkbox" id="f_owned" />
+            <span>I own this aircraft</span>
+          </label>
+          <label class="switch-row">
+            <input type="checkbox" id="f_favorite" />
+            <span>Favorite</span>
+          </label>
+          <label class="switch-row">
+            <input type="checkbox" id="f_ifrEquipped" />
+            <span>IFR equipped</span>
+          </label>
+          <label class="switch-row">
+            <input type="checkbox" id="f_floatCapable" />
+            <span>Water/float capable</span>
+          </label>
+        </div>
+
+        <div class="field">
+          <label>Notes</label>
+          <textarea id="f_notes" rows="3" placeholder="Setup notes, panel state, tuning, etc."></textarea>
+        </div>
+
+        <div class="field">
+          <label>Tags</label>
+          <div id="tagList" class="chip-list tag-list"></div>
+          <div class="livery-add-row">
+            <input type="text" id="newTagName" placeholder="New tag (e.g. Bush, Aerobatic)…" />
+            <button id="addTagBtn" class="btn btn-ghost">Add</button>
+          </div>
+          <div id="suggestedTags" class="chip-list suggested-tags"></div>
+        </div>
+
+        <div class="field">
+          <label>Liveries</label>
+          <div id="liveryList" class="livery-list"></div>
+          <div class="livery-add-row">
+            <input type="text" id="newLiveryName" placeholder="New livery name…" />
+            <button id="addLiveryBtn" class="btn btn-ghost">Add</button>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button id="deleteAircraftBtn" class="btn btn-danger">Delete</button>
+        <div class="spacer"></div>
+        <button id="cancelBtn" class="btn btn-ghost">Cancel</button>
+        <button id="saveBtn" class="btn btn-primary">Save</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
