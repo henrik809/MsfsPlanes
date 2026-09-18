@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>MSFS Hangar</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
@@ -79,6 +80,21 @@
 
     <!-- FLIGHT PLANNER TAB -->
     <main id="plannerTab" class="tab-panel" hidden>
+      <div class="planner-form card map-card">
+        <h2>Route map</h2>
+        <p class="muted">Click the map to drop a departure pin, then click again for a destination — the great-circle distance is computed automatically and can be sent straight into the conditions below.</p>
+        <div class="map-controls">
+          <button id="setDepartureBtn" class="btn btn-ghost route-mode-btn active" type="button">📍 Set departure</button>
+          <button id="setDestinationBtn" class="btn btn-ghost route-mode-btn" type="button">🏁 Set destination</button>
+          <button id="clearRouteBtn" class="btn btn-ghost" type="button">Clear route</button>
+        </div>
+        <div id="routeMap"></div>
+        <div id="routeInfo" class="route-info">
+          <span id="routeInfoText" class="muted">No route plotted yet — click the map to set a departure point.</span>
+          <button id="useDistanceBtn" class="btn btn-primary" hidden>Use this distance ↓</button>
+        </div>
+      </div>
+
       <div class="planner-form card">
         <h2>Recommend an aircraft for these conditions</h2>
         <p class="muted">Enter what the flight needs; matches are ranked, with reasons, across your whole roster. Fill in range/seats/runway/IFR on an aircraft (Edit panel) for better matches — aircraft missing that data aren't excluded, just noted.</p>
@@ -226,6 +242,7 @@
     </div>
   </div>
 
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="data.js"></script>
   <script src="app.js"></script>
 </body>

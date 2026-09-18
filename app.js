@@ -101,7 +101,10 @@ document.querySelectorAll(".tab-btn").forEach((btn) => {
     const tab = btn.dataset.tab;
     $("#hangarTab").hidden = tab !== "hangar";
     $("#plannerTab").hidden = tab !== "planner";
-    if (tab === "planner") renderPlanner();
+    if (tab === "planner") {
+      renderPlanner();
+      initRouteMap();
+    }
   });
 });
 
@@ -330,6 +333,153 @@ function renderPlanner() {
   matches.forEach(({ a, reasons }) => plannerResults.appendChild(makeCard(a, { rerender: renderPlanner, reasons })));
   plannerEmpty.hidden = matches.length !== 0;
 }
+
+// ---------- Route map ----------
+// A click-to-plot map (departure/destination pins) that computes the
+// great-circle distance and feeds it into the conditions form above. Built on
+// Leaflet + free CARTO dark tiles, loaded via CDN in index.html. The map
+// can't be created while its tab is hidden (Leaflet needs a sized, visible
+// container), so it's initialized lazily the first time the Flight Planner
+// tab is opened, and resized on every subsequent visit in case the layout
+// shifted while it was hidden.
+let routeMap = null;
+let departureMarker = null;
+let destinationMarker = null;
+let routeLine = null;
+const routeState = { departure: null, destination: null, mode: "departure" };
+
+const EARTH_RADIUS_NM = 3440.065;
+
+function toRad(deg) {
+  return (deg * Math.PI) / 180;
+}
+
+function greatCircleDistanceNm(a, b) {
+  const dLat = toRad(b.lat - a.lat);
+  const dLng = toRad(b.lng - a.lng);
+  const lat1 = toRad(a.lat);
+  const lat2 = toRad(b.lat);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLng / 2) ** 2;
+  return 2 * EARTH_RADIUS_NM * Math.asin(Math.min(1, Math.sqrt(h)));
+}
+
+function initialBearingDeg(a, b) {
+  const lat1 = toRad(a.lat);
+  const lat2 = toRad(b.lat);
+  const dLng = toRad(b.lng - a.lng);
+  const y = Math.sin(dLng) * Math.cos(lat2);
+  const x = Math.cos(lat1) * Math.sin(lat2) - Math.sin(lat1) * Math.cos(lat2) * Math.cos(dLng);
+  return (((Math.atan2(y, x) * 180) / Math.PI) + 360) % 360;
+}
+
+function formatLatLng(p) {
+  return `${p.lat.toFixed(2)}°, ${p.lng.toFixed(2)}°`;
+}
+
+function initRouteMap() {
+  if (routeMap) {
+    routeMap.invalidateSize();
+    return;
+  }
+  if (typeof L === "undefined") {
+    $("#routeInfoText").textContent = "Map library failed to load (needs an internet connection).";
+    return;
+  }
+
+  routeMap = L.map("routeMap", { worldCopyJump: true }).setView([30, 0], 2);
+  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+    subdomains: "abc",
+    maxZoom: 19,
+    className: "dark-tiles",
+  }).addTo(routeMap);
+
+  routeMap.on("click", (e) => {
+    if (routeState.mode === "departure") {
+      setRoutePoint("departure", e.latlng);
+      setRouteMode("destination");
+    } else {
+      setRoutePoint("destination", e.latlng);
+    }
+  });
+}
+
+function setRouteMode(mode) {
+  routeState.mode = mode;
+  $("#setDepartureBtn").classList.toggle("active", mode === "departure");
+  $("#setDestinationBtn").classList.toggle("active", mode === "destination");
+}
+
+function setRoutePoint(which, latlng) {
+  routeState[which] = latlng;
+  const emoji = which === "departure" ? "📍" : "🏁";
+  const icon = L.divIcon({
+    html: `<div class="route-pin">${emoji}</div>`,
+    className: "route-pin-wrap",
+    iconSize: [28, 28],
+    iconAnchor: [14, 26],
+  });
+  const marker = L.marker(latlng, {
+    title: which === "departure" ? "Departure" : "Destination",
+    icon,
+  }).addTo(routeMap);
+
+  if (which === "departure") {
+    if (departureMarker) routeMap.removeLayer(departureMarker);
+    departureMarker = marker;
+  } else {
+    if (destinationMarker) routeMap.removeLayer(destinationMarker);
+    destinationMarker = marker;
+  }
+
+  updateRouteLine();
+}
+
+function updateRouteLine() {
+  const { departure, destination } = routeState;
+  if (routeLine) {
+    routeMap.removeLayer(routeLine);
+    routeLine = null;
+  }
+
+  if (departure && destination) {
+    routeLine = L.polyline([departure, destination], { color: "#4da3ff", weight: 2, dashArray: "6 6" }).addTo(routeMap);
+    routeMap.fitBounds(routeLine.getBounds(), { padding: [40, 40] });
+
+    const distance = greatCircleDistanceNm(departure, destination);
+    const bearing = initialBearingDeg(departure, destination);
+    $("#routeInfoText").innerHTML = `<b>${Math.round(distance)} nm</b> great-circle · initial course ${Math.round(bearing)}° · ${formatLatLng(departure)} → ${formatLatLng(destination)}`;
+    $("#useDistanceBtn").hidden = false;
+    $("#useDistanceBtn").dataset.distance = String(Math.round(distance));
+  } else if (departure) {
+    $("#routeInfoText").textContent = `Departure set at ${formatLatLng(departure)} — click again to set a destination.`;
+    $("#useDistanceBtn").hidden = true;
+  } else {
+    $("#routeInfoText").textContent = "No route plotted yet — click the map to set a departure point.";
+    $("#useDistanceBtn").hidden = true;
+  }
+}
+
+function clearRoute() {
+  if (departureMarker) routeMap.removeLayer(departureMarker);
+  if (destinationMarker) routeMap.removeLayer(destinationMarker);
+  if (routeLine) routeMap.removeLayer(routeLine);
+  departureMarker = destinationMarker = routeLine = null;
+  routeState.departure = null;
+  routeState.destination = null;
+  setRouteMode("departure");
+  updateRouteLine();
+}
+
+$("#setDepartureBtn").addEventListener("click", () => setRouteMode("departure"));
+$("#setDestinationBtn").addEventListener("click", () => setRouteMode("destination"));
+$("#clearRouteBtn").addEventListener("click", clearRoute);
+$("#useDistanceBtn").addEventListener("click", (e) => {
+  const distance = Number(e.target.dataset.distance);
+  state.plannerRange = distance;
+  $("#plannerRange").value = distance;
+  renderPlanner();
+});
 
 function escapeHtml(str) {
   const div = document.createElement("div");
